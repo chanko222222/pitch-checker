@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音程チェッカー</title>
+<style>
+:root{--bg:#faf8f4;--card:#ffffff;--text:#2a2a2e;--sub:#6b6b73;--line:#e3dfd6;--good:#2e9e6b;--mid:#e0a020;--bad:#d9534f;--accent:#3b5bdb;--band:rgba(46,158,107,.16);color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181c;--card:#202228;--text:#ececf0;--sub:#9a9aa5;--line:#34363e;--good:#4cc38a;--mid:#f0b73a;--bad:#ef6f6b;--accent:#7b93ff;--band:rgba(76,195,138,.18);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181c;--card:#202228;--text:#ececf0;--sub:#9a9aa5;--line:#34363e;--good:#4cc38a;--mid:#f0b73a;--bad:#ef6f6b;--accent:#7b93ff;--band:rgba(76,195,138,.18);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:18px 14px 28px}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--sub);font-size:13px;margin:0 0 14px;line-height:1.6}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+select,button{font:inherit;color:var(--text)}
+select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+button{border:0;border-radius:10px;padding:11px 18px;font-size:15px;cursor:pointer}
+.main{background:var(--accent);color:#fff;font-weight:600;flex:1;min-width:180px}
+.sub{background:var(--bg);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+label.chk{font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:center}
+#status{margin:12px 2px 8px;font-size:14px;min-height:20px}
+canvas{width:100%;height:300px;display:block;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.read{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-top:12px}
+#big{font-size:34px;font-weight:700;min-width:170px;font-variant-numeric:tabular-nums}
+#note{color:var(--sub);font-size:14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--sub)}
+#kbWrap{margin-top:12px}#kb{position:relative;display:flex;height:112px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.wk{flex:1;background:#fff;border:1px solid #b9b5ab;border-radius:0 0 6px 6px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:6px;font-size:11px;color:#555;cursor:pointer}
+.wk small{font-size:9px;color:#999}.wk.on{background:var(--accent);color:#fff;border-color:var(--accent)}.wk.on small{color:#dfe5ff}
+.bk{position:absolute;top:0;height:64%;background:#2a2a2e;border-radius:0 0 4px 4px;z-index:2;cursor:pointer}.bk.on{background:var(--accent)}
+.dis{opacity:.3;pointer-events:none}#kbLab{font-size:13px;color:var(--sub);margin-top:6px}
+.res{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chip{border:2px solid var(--line);border-radius:10px;padding:8px 10px;text-align:center;font-size:12px;color:var(--sub)}.chip b{display:block;font-size:15px;color:var(--text)}
+.tips{font-size:12px;color:var(--sub);line-height:1.7;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>音程チェッカー</h1>
+  <p class="lead">お手本のピアノ音を聴いて、同じ高さで声を出してみましょう。声の高さがリアルタイムで線になって、中央(お手本)からどれだけずれているか見えます。</p>
+  <div class="card">
+    <div class="row">
+      <select id="mode" aria-label="モード"><option value="single">単音モード</option><option value="scale">ドレミ音階モード(ド→高いド)</option></select>
+      
+      <button class="main" id="goBtn">▶ お手本を鳴らして歌う</button>
+      <button class="sub" id="stopBtn" disabled>■ 停止</button>
+    </div>
+    <div id="kbWrap"><div id="kb"></div><div id="kbLab"></div></div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="oct" checked>オクターブ違いもOKにする(1オクターブ上/下で歌ってもあってる扱い)</label>
+    <div id="status">「お手本を鳴らして歌う」を押してください。</div>
+    <div style="height:6px;border-radius:3px;background:var(--line);margin:0 2px 8px"><div id="mbar" style="height:100%;width:0;border-radius:3px;background:var(--good)"></div></div>
+    <canvas id="cv"></canvas>
+    <div class="read"><div id="big">—</div><div id="note"></div></div>
+    <div class="stats">
+      <div class="stat"><b id="acc">—</b><span>あってる率(±50セント以内)</span></div>
+      <div class="stat"><b id="avg">—</b><span>平均のずれ(+は高め・−は低め)</span></div>
+    </div>
+    <div class="res" id="res"></div>
+    <div class="tips">音階モードは、選んだ音を「ド」として、ド・レ・ミ・ファ・ソ・ラ・シ・高いドを1音ずつ自動で進みます(お手本→あなたの番)。終わると音ごとの結果が出ます。<br>緑の帯がほぼ「ぴったり」(±25セント。100セント=半音)。スピーカーだとお手本の音をマイクが拾うので、イヤホン推奨です。声を出している間だけ線が描かれます。</div>
+  </div>
+</div>
+<script>
+const JP=['ド','ド♯','レ','レ♯','ミ','ファ','ファ♯','ソ','ソ♯','ラ','ラ♯','シ'];
+const EN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const mf=m=>440*Math.pow(2,(m-69)/12);
+const lab=m=>JP[m%12]+' ('+EN[m%12]+(Math.floor(m/12)-1)+')';
+const $=id=>document.getElementById(id);
+const sel={value:60};
+(function(){
+  const kb=$('kb'),LO=57,HI=84,WH=[0,2,4,5,7,9,11],whites=[],els={};
+  for(let m=LO;m<=HI;m++)if(WH.includes(m%12))whites.push(m);
+  const n=whites.length;
+  whites.forEach(m=>{const d=document.createElement('div');d.className='wk';d.innerHTML=JP[m%12]+(m%12===0?'<small>C'+(Math.floor(m/12)-1)+'</small>':'');kb.appendChild(d);els[m]=d;});
+  for(let m=LO;m<=HI;m++){if(WH.includes(m%12))continue;const i=whites.indexOf(m-1),w=100/n*0.6,d=document.createElement('div');d.className='bk';d.style.width=w+'%';d.style.left=((i+1)/n*100-w/2)+'%';kb.appendChild(d);els[m]=d;}
+  const mark=m=>{Object.values(els).forEach(e=>e.classList.remove('on'));els[m].classList.add('on');sel.value=m;};
+  window.kbLabel=()=>{
+    const sc=$('mode').value==='scale';
+    Object.keys(els).forEach(k=>els[k].classList.toggle('dis',sc&&+k>72));
+    if(sc&&sel.value>72)mark(72);
+    $('kbLab').textContent='選択中: '+lab(sel.value)+(sc?'(ここが最初の「ド」。高いドまで歌うので、鍵盤はC5までです)':'');
+  };
+  Object.keys(els).forEach(k=>els[k].addEventListener('pointerdown',e=>{
+    e.preventDefault();const m=+k;mark(m);window.kbLabel();
+    if(state!=='idle'){start();return;}
+    if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+    ctx.resume();playPiano(mf(m));
+  }));
+  mark(60);window.kbLabel();
+})();
+
+let ctx=null,analyser=null,stream=null,state='idle',target=60,hist=[],raw3=[],frozenT=performance.now(),st={n:0,ok:0,sum:0},lastVoiced=null,timer=null;
+const WIN=8000,RANGE=150;let marks=[],lvl=0;
+const buf=new Float32Array(2048);
+
+function playPiano(f){
+  const t0=ctx.currentTime,master=ctx.createGain(),lp=ctx.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.value=3800;master.gain.value=0.3;
+  master.connect(lp);lp.connect(ctx.destination);
+  for(let k=1;k<=8;k++){
+    const fr=f*k*Math.sqrt(1+0.0003*k*k),amp=1/Math.pow(k,1.15),dec=3.4/Math.pow(k,0.55);
+    [1,1.0016].forEach((det,i)=>{
+      if(i&&k>2)return;
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.value=fr*det;
+      g.gain.setValueAtTime(0,t0);
+      g.gain.linearRampToValueAtTime(amp*(i?0.5:1),t0+0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+dec);
+      o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dec+0.1);
+    });
+  }
+}
+
+function detect(sr){
+  let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+  const rms=Math.sqrt(s/buf.length);lvl=rms;
+  if(rms<0.004)return null;
+  const half=buf.length>>1,minT=Math.floor(sr/1000),maxT=Math.min(half-1,Math.floor(sr/70));
+  const d=new Float32Array(maxT+1);
+  for(let tau=1;tau<=maxT;tau++){let sum=0;for(let i=0;i<half;i++){const x=buf[i]-buf[i+tau];sum+=x*x;}d[tau]=sum;}
+  let run=0;for(let tau=1;tau<=maxT;tau++){run+=d[tau];d[tau]=d[tau]*tau/(run||1);}
+  let tau=-1;
+  for(let t=minT;t<=maxT;t++){if(d[t]<0.15){while(t+1<=maxT&&d[t+1]<d[t])t++;tau=t;break;}}
+  if(tau<0)return null;
+  if(tau>1&&tau<maxT){const a=d[tau-1],b=d[tau],c=d[tau+1],den=a-2*b+c;if(den)tau+=(a-c)/(2*den);}
+  return ctx.sampleRate/tau;
+}
+
+function foldCents(c){return $('oct').checked?((c%1200)+1800)%1200-600:c;}
+function median(a){return a.slice().sort((x,y)=>x-y)[a.length>>1];}
+
+function analyse(now){
+  analyser.getFloatTimeDomainData(buf);
+  const f=detect(ctx.sampleRate);
+  if(!f){raw3=[];hist.push({t:now,c:null});return;}
+  const c=foldCents(1200*Math.log2(f/mf(target)));
+  raw3.push(c);if(raw3.length>3)raw3.shift();
+  const cs=median(raw3);
+  hist.push({t:now,c:cs,f});
+  lastVoiced={t:now,c:cs,f};
+  st.n++;st.sum+=cs;if(Math.abs(cs)<=50)st.ok++;
+}
+
+const cv=$('cv'),g=cv.getContext('2d');
+let W=0,H=0;
+function resize(){const r=window.devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);}
+new ResizeObserver(resize).observe(cv);
+
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const colFor=c=>{const a=Math.abs(c);return css(a<=25?'--good':a<=50?'--mid':'--bad');};
+const Y=c=>{const pad=18,cc=Math.max(-RANGE,Math.min(RANGE,c));return H/2-cc/RANGE*(H/2-pad);};
+
+function draw(now){
+  g.clearRect(0,0,W,H);
+  g.fillStyle=css('--band');g.fillRect(0,Y(25),W,Y(-25)-Y(25));
+  marks=marks.filter(m=>m.t>now-WIN-200);
+  for(const m of marks){const x=(m.t-(now-WIN))/WIN*W;g.strokeStyle=css('--line');g.setLineDash([2,3]);g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();g.setLineDash([]);g.fillStyle=css('--accent');g.font='bold 13px system-ui,sans-serif';g.fillText(m.name,x+4,12);}
+  g.font='11px system-ui,sans-serif';g.textBaseline='middle';
+  [-100,-50,50,100].forEach(c=>{g.strokeStyle=css('--line');g.setLineDash([4,4]);g.beginPath();g.moveTo(0,Y(c));g.lineTo(W,Y(c));g.stroke();g.fillStyle=css('--sub');g.fillText((c>0?'+':'')+c,4,Y(c)-7);});
+  g.setLineDash([]);g.strokeStyle=css('--accent');g.lineWidth=2;g.beginPath();g.moveTo(0,Y(0));g.lineTo(W,Y(0));g.stroke();
+  g.fillStyle=css('--accent');g.fillText('お手本',W-44,Y(0)-9);
+  g.fillStyle=css('--sub');g.fillText('↑ 高い',W-46,12);g.fillText('↓ 低い',W-46,H-10);
+  const X=t=>(t-(now-WIN))/WIN*W;
+  while(hist.length&&hist[0].t<now-WIN-200)hist.shift();
+  g.lineWidth=4;g.lineCap='round';
+  let prev=null;
+  for(const p of hist){
+    if(p.c!==null&&prev&&prev.c!==null&&p.t-prev.t<150){g.strokeStyle=colFor(p.c);g.beginPath();g.moveTo(X(prev.t),Y(prev.c));g.lineTo(X(p.t),Y(p.c));g.stroke();}
+    prev=p;
+  }
+  if(lastVoiced&&now-lastVoiced.t<150){g.fillStyle=colFor(lastVoiced.c);g.beginPath();g.arc(X(lastVoiced.t),Y(lastVoiced.c),7,0,7);g.fill();}
+}
+
+function readout(now){
+  const big=$('big'),nt=$('note');
+  if(lastVoiced&&now-lastVoiced.t<250&&state==='listening'){
+    const c=lastVoiced.c,a=Math.abs(c),r=Math.round(c);
+    big.style.color=colFor(c);
+    big.textContent=a<=25?'ぴったり ✓':(r>0?'+':'')+r+' '+(c>0?'高い':'低い');
+    const m=Math.round(69+12*Math.log2(lastVoiced.f/440));
+    nt.textContent='いま: '+lab(m)+'  '+lastVoiced.f.toFixed(1)+' Hz';
+  }else if(state!=='listening'){/* keep */}else{big.style.color='';big.textContent='—';nt.textContent='';}
+  if(st.n){
+    const pct=Math.round(st.ok/st.n*100),av=st.sum/st.n;
+    $('acc').textContent=pct+'%';
+    $('avg').textContent=(av>0?'+':'')+av.toFixed(0)+' セント';
+  }
+}
+
+function loop(){
+  const now=state==='idle'?frozenT:performance.now();
+  if(state==='listening')analyse(now);
+  $('mbar').style.width=(state==='listening'?Math.min(100,Math.sqrt(lvl)*140):0)+'%';
+  draw(now);readout(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+async function start(){
+  target=+sel.value;
+  if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+  if(ctx.state==='suspended')await ctx.resume();
+  clearTimeout(timer);
+  $('goBtn').disabled=true;
+  let micOk=true,errName='';
+  if(!stream){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+      analyser=ctx.createAnalyser();analyser.fftSize=2048;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+    }catch(e){micOk=false;errName=(e&&e.name)||'error';}
+  }
+  hist=[];raw3=[];marks=[];lastVoiced=null;st={n:0,ok:0,sum:0};$('res').innerHTML='';
+  $('big').textContent='—';$('big').style.color='';$('note').textContent='';$('acc').textContent='—';$('avg').textContent='—';
+  if(micOk&&$('mode').value==='scale'){runScale(+sel.value);return;}
+  state='playing';$('stopBtn').disabled=false;
+  $('status').textContent='♪ お手本を聴いてください…('+lab(target)+')';
+  playPiano(mf(target));
+  if(!micOk){
+    $('status').textContent='マイクが使えませんでした(エラー: '+errName+')。ブラウザのマイク許可を確認してください。許可できない場合は、このページのリンクをブラウザの新しいタブで直接開いてください。お手本の音だけ鳴らしています。';
+    state='idle';frozenT=performance.now();$('goBtn').disabled=false;return;
+  }
+  timer=setTimeout(()=>{state='listening';$('status').textContent='🎤 歌ってみよう!線が中央の青い線に近づけばOK(上の緑のバーが動けばマイクは届いています)';$('goBtn').disabled=false;$('goBtn').textContent='▶ もう一度お手本を鳴らす';},2200);
+}
+function stop(){
+  clearTimeout(timer);state='idle';frozenT=performance.now();
+  $('stopBtn').disabled=true;$('goBtn').disabled=false;$('goBtn').textContent='▶ お手本を鳴らして歌う';
+  $('status').textContent='停止しました。結果は下に残っています。';
+}
+function runScale(base){
+  const OFF=[0,2,4,5,7,9,11,12],NM=['ド','レ','ミ','ファ','ソ','ラ','シ','高いド'],res=[];
+  $('stopBtn').disabled=false;
+  const step=i=>{
+    if(i>=OFF.length){
+      const tot={n:0,ok:0,sum:0};res.forEach(r=>{tot.n+=r.n;tot.ok+=r.ok;tot.sum+=r.sum;});
+      st=tot;state='idle';frozenT=performance.now();
+      $('stopBtn').disabled=true;$('goBtn').disabled=false;$('goBtn').textContent='▶ お手本を鳴らして歌う';
+      $('status').textContent='おつかれさま!音ごとの結果です(全体の数値は下の2つ)。';
+      $('res').innerHTML='<div style="width:100%;font-size:12px;color:var(--sub)">あってる率 / 平均のずれ(セント)</div>'+res.map(r=>{const p=r.n?Math.round(r.ok/r.n*100):null,a=r.n?Math.round(r.sum/r.n):null;return '<div class="chip" style="border-color:'+(p===null?'var(--line)':p>=70?'var(--good)':p>=40?'var(--mid)':'var(--bad)')+'"><b>'+r.name+'</b>'+(p===null?'声なし':p+'% / '+(a>0?'+':'')+a)+'</div>';}).join('');
+      return;
+    }
+    target=base+OFF[i];st={n:0,ok:0,sum:0};raw3=[];state='playing';
+    marks.push({t:performance.now(),name:NM[i]});
+    $('status').textContent='♪ ('+(i+1)+'/8) 「'+NM[i]+'」を聴いてください';
+    playPiano(mf(target));
+    timer=setTimeout(()=>{
+      state='listening';$('status').textContent='🎤 ('+(i+1)+'/8) 「'+NM[i]+'」を歌って!';
+      timer=setTimeout(()=>{res.push({name:NM[i],n:st.n,ok:st.ok,sum:st.sum});step(i+1);},2800);
+    },1700);
+  };
+  step(0);
+}
+$('mode').onchange=()=>{if(state!=='idle')stop();kbLabel();};
+$('goBtn').onclick=start;$('stopBtn').onclick=stop;
+sel.onchange=()=>{if(state!=='idle')start();};
+</script>
+</body>
+</html>
