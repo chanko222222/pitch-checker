@@ -16,8 +16,9 @@ button{font:inherit;color:var(--text);touch-action:manipulation;-webkit-tap-high
 .top{display:flex;justify-content:space-between;align-items:center}
 h1{font-size:17px;margin:0}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;background:var(--card);padding:7px 14px;font-size:13px;cursor:pointer}
+.seg button{border:0;background:var(--card);padding:7px 11px;font-size:13px;cursor:pointer}
 .seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.melrow{display:flex}.melrow[hidden]{display:none}.melrow select{flex:1;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}
 .read{text-align:center;height:68px;display:flex;flex-direction:column;justify-content:center}
 #big{font-size:36px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
 #note{color:var(--sub);font-size:13px;min-height:18px}
@@ -30,7 +31,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;backg
 .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;text-align:center}
 .stat b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
 .stat span{font-size:10px;color:var(--sub)}
-#chips{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+#chips{display:grid;grid-template-columns:repeat(var(--n,8),1fr);gap:4px}
 #chips:empty{display:none}
 .chip{border:2px solid var(--line);border-radius:8px;padding:4px 0;text-align:center;font-size:10px;color:var(--sub);background:var(--card)}
 .chip b{display:block;font-size:11px;color:var(--text)}
@@ -54,8 +55,9 @@ details label{display:flex;gap:6px;align-items:center;margin-top:4px}
 <div class="app">
   <div class="top">
     <h1>🎹 音程チェッカー</h1>
-    <div class="seg"><button id="m1" class="on">単音</button><button id="m2">ドレミ</button></div>
+    <div class="seg"><button id="m1" class="on">単音</button><button id="m2">ドレミ</button><button id="m3">メロディ</button></div>
   </div>
+  <div class="melrow" id="melrow" hidden><select id="melSel" aria-label="メロディ"><option value="0">ド ミ ソ ミ</option><option value="1">ド レ ミ レ</option><option value="2">ド レ ミ ソ</option><option value="3">ソ ファ ミ レ</option><option value="4">ミ ミ ソ ラ</option><option value="5">ド ミ ソ ド↑</option><option value="r">ランダム(毎回かわる)</option></select></div>
   <div class="read"><div id="big">—</div><div id="note"></div></div>
   <div class="gwrap"><canvas id="cv"></canvas></div>
   <div><div class="meter"><div id="mbar"></div></div></div>
@@ -70,7 +72,7 @@ details label{display:flex;gap:6px;align-items:center;margin-top:4px}
   <div class="btns"><button class="main" id="goBtn">▶ お手本を鳴らして歌う</button><button class="stop" id="stopBtn" disabled>■ 停止</button></div>
   <details><summary>設定とヒント</summary>
     <label><input type="checkbox" id="oct" checked>オクターブ違いもOKにする(1オクターブ上/下で歌ってもあってる扱い)</label>
-    <div>緑の帯がほぼ「ぴったり」(±25セント。100セント=半音)。画面中央の点が、いま出している声の高さです。スピーカーだとお手本の音をマイクが拾うので、イヤホン推奨です。ドレミモードは、えらんだ音を「ド」にして、ド〜高いドを1音ずつ進みます。</div>
+    <div>緑の帯がほぼ「ぴったり」(±25セント。100セント=半音)。画面中央の点が、いま出している声の高さです。スピーカーだとお手本の音をマイクが拾うので、イヤホン推奨です。ドレミモードは、えらんだ音を「ド」にして、ド〜高いドを1音ずつ進みます。メロディモードは、1小節(4音)のメロディを聴いたあと、同じメロディを歌います。音が切り替わる直前から少し先取りして歌うと、ぴったり合いやすいです。</div>
   </details>
 </div>
 <script>
@@ -80,7 +82,7 @@ const mf=m=>440*Math.pow(2,(m-69)/12);
 const lab=m=>JP[m%12]+' ('+EN[m%12]+(Math.floor(m/12)-1)+')';
 const $=id=>document.getElementById(id);
 
-let ctx=null,analyser=null,stream=null,state='idle',mode='single',target=60,hist=[],raw3=[],frozenT=performance.now(),st={n:0,ok:0,sum:0},lastVoiced=null,timer=null,marks=[],lvl=0;
+let ctx=null,analyser=null,stream=null,state='idle',mode='single',target=60,hist=[],raw3=[],frozenT=performance.now(),st={n:0,ok:0,sum:0},lastVoiced=null,timer=null,marks=[],lvl=0,skipUntil=0;
 const PAST=4000,RANGE=150,buf=new Float32Array(2048),sel={value:60};
 
 (function(){
@@ -91,7 +93,7 @@ const PAST=4000,RANGE=150,buf=new Float32Array(2048),sel={value:60};
   for(let m=LO;m<=HI;m++){if(WH.includes(m%12))continue;const i=whites.indexOf(m-1),w=100/n*0.62,d=document.createElement('div');d.className='bk';d.style.width=w+'%';d.style.left=((i+1)/n*100-w/2)+'%';kb.appendChild(d);els[m]=d;}
   const mark=m=>{Object.values(els).forEach(e=>e.classList.remove('on'));els[m].classList.add('on');sel.value=m;};
   window.kbLabel=()=>{
-    const sc=mode==='scale';
+    const sc=mode!=='single';
     Object.keys(els).forEach(k=>els[k].classList.toggle('dis',sc&&+k>72));
     if(sc&&sel.value>72)mark(72);
     $('kbLab').textContent='選択中: '+lab(sel.value)+(sc?'(最初のド・C5まで)':'');
@@ -105,10 +107,11 @@ const PAST=4000,RANGE=150,buf=new Float32Array(2048),sel={value:60};
   mark(60);window.kbLabel();
 })();
 
-function playPiano(f){
-  const t0=ctx.currentTime,master=ctx.createGain(),lp=ctx.createBiquadFilter();
+function playPiano(f,dur,when){
+  const t0=ctx.currentTime+(when||0),master=ctx.createGain(),lp=ctx.createBiquadFilter();
   lp.type='lowpass';lp.frequency.value=3800;master.gain.value=0.3;
   master.connect(lp);lp.connect(ctx.destination);
+  if(dur){master.gain.setValueAtTime(0.3,t0+dur-0.1);master.gain.linearRampToValueAtTime(0,t0+dur);}
   for(let k=1;k<=8;k++){
     const fr=f*k*Math.sqrt(1+0.0003*k*k),amp=1/Math.pow(k,1.15),dec=3.4/Math.pow(k,0.55);
     [1,1.0016].forEach((det,i)=>{
@@ -118,7 +121,7 @@ function playPiano(f){
       g.gain.setValueAtTime(0,t0);
       g.gain.linearRampToValueAtTime(amp*(i?0.5:1),t0+0.006);
       g.gain.exponentialRampToValueAtTime(0.0001,t0+dec);
-      o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dec+0.1);
+      o.connect(g);g.connect(master);o.start(t0);o.stop(t0+(dur||dec)+0.1);
     });
   }
 }
@@ -147,7 +150,7 @@ function analyse(now){
   raw3.push(foldCents(1200*Math.log2(f/mf(target))));if(raw3.length>3)raw3.shift();
   const cs=median(raw3);
   hist.push({t:now,c:cs,f});lastVoiced={t:now,c:cs,f};
-  st.n++;st.sum+=cs;if(Math.abs(cs)<=50)st.ok++;
+  if(now>=skipUntil){st.n++;st.sum+=cs;if(Math.abs(cs)<=50)st.ok++;}
 }
 
 const cv=$('cv'),g=cv.getContext('2d');
@@ -224,7 +227,9 @@ async function start(){
     }catch(e){micOk=false;errName=(e&&e.name)||'error';}
   }
   hist=[];raw3=[];marks=[];lastVoiced=null;st={n:0,ok:0,sum:0};
-  $('chips').innerHTML='';$('big').textContent='—';$('big').style.color='';$('note').textContent='';$('acc').textContent='—';$('avg').textContent='—';
+  $('chips').innerHTML='';$('chips').style.setProperty('--n',8);$('big').textContent='—';$('big').style.color='';$('note').textContent='';$('acc').textContent='—';$('avg').textContent='—';
+  skipUntil=0;
+  if(micOk&&mode==='melody'){runMelody(+sel.value);return;}
   if(micOk&&mode==='scale'){runScale(+sel.value);return;}
   state='playing';$('stopBtn').disabled=false;
   $('status').textContent='♪ お手本を聴いてください…('+lab(target)+')';
@@ -264,8 +269,44 @@ function runScale(base){
   };
   step(0);
 }
-function setMode(m){mode=m;$('m1').classList.toggle('on',m==='single');$('m2').classList.toggle('on',m==='scale');if(state!=='idle')stop();kbLabel();}
-$('m1').onclick=()=>setMode('single');$('m2').onclick=()=>setMode('scale');
+const PRESETS=[[0,4,7,4],[0,2,4,2],[0,2,4,7],[7,5,4,2],[4,4,7,9],[0,4,7,12]];
+const SCALE=[0,2,4,5,7,9,11,12],SOL={0:'ド',2:'レ',4:'ミ',5:'ファ',7:'ソ',9:'ラ',11:'シ',12:'ド↑'};
+function pickMelody(){
+  const v=$('melSel').value;
+  if(v!=='r')return PRESETS[+v];
+  let i=[0,2,4][Math.floor(Math.random()*3)];const out=[SCALE[i]];
+  for(let k=1;k<4;k++){i=Math.max(0,Math.min(7,i+[-2,-1,0,1,2][Math.floor(Math.random()*5)]));out.push(SCALE[i]);}
+  return out;
+}
+function runMelody(base){
+  const offs=pickMelody(),names=offs.map(o=>SOL[o]),BEAT=750,res=[];
+  const line=j=>names.map((n,k)=>k===j?'【'+n+'】':n).join(' ');
+  $('stopBtn').disabled=false;state='playing';
+  const sing=i=>{
+    if(i>=offs.length){
+      const tot={n:0,ok:0,sum:0};res.forEach(r=>{tot.n+=r.n;tot.ok+=r.ok;tot.sum+=r.sum;});
+      st=tot;state='idle';frozenT=performance.now();skipUntil=0;
+      $('stopBtn').disabled=true;$('goBtn').disabled=false;$('goBtn').textContent='▶ お手本を鳴らして歌う';
+      $('status').textContent='おつかれさま!音ごとの結果(あってる率 / 平均のずれ)です。';
+      $('chips').style.setProperty('--n',res.length);
+      $('chips').innerHTML=res.map(r=>{const p=r.n?Math.round(r.ok/r.n*100):null,a=r.n?Math.round(r.sum/r.n):null;return '<div class="chip" style="border-color:'+(p===null?'var(--line)':p>=70?'var(--good)':p>=40?'var(--mid)':'var(--bad)')+'"><b>'+r.name+'</b>'+(p===null?'なし':p+'%<br>'+(a>0?'+':'')+a)+'</div>';}).join('');
+      return;
+    }
+    target=base+offs[i];st={n:0,ok:0,sum:0};raw3=[];
+    const now=performance.now();marks.push({t:now,name:names[i]});skipUntil=now+250;state='listening';
+    $('status').textContent='🎤 歌って! '+line(i);
+    timer=setTimeout(()=>{res.push({name:names[i],n:st.n,ok:st.ok,sum:st.sum});sing(i+1);},BEAT);
+  };
+  const play=i=>{
+    if(i>=offs.length){timer=setTimeout(()=>{$('status').textContent='次は、同じメロディを歌ってね…';timer=setTimeout(()=>sing(0),700);},300);return;}
+    $('status').textContent='♪ メロディを聴いてください: '+line(i);
+    playPiano(mf(base+offs[i]),BEAT/1000*0.95);
+    timer=setTimeout(()=>play(i+1),BEAT);
+  };
+  play(0);
+}
+function setMode(m){mode=m;['single','scale','melody'].forEach((k,i)=>$('m'+(i+1)).classList.toggle('on',k===m));$('melrow').hidden=m!=='melody';if(state!=='idle')stop();kbLabel();}
+$('m1').onclick=()=>setMode('single');$('m2').onclick=()=>setMode('scale');$('m3').onclick=()=>setMode('melody');
 $('goBtn').onclick=start;$('stopBtn').onclick=stop;
 </script>
 </body>
